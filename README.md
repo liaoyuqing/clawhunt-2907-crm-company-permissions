@@ -35,7 +35,7 @@ python -m pytest -q
 真实输出（本机 2026-12-10，Python 3.11.9，无网络依赖；耗时随机器不同，判定看 `148 passed` 与退出码 0）：
 
 ```
-148 passed in 9.26s
+148 passed in 8.09s
 ```
 
 用例分布（`pytest --collect-only` 计数，逐条 id 见 `docs/evidence/pytest-collect.log`，运行结果见 `docs/evidence/pytest.log`）：
