@@ -1,0 +1,17 @@
+$ python -m crm.permissions.guard
+CRM routes inspected: 11
+  GET /api/crm/companies -> permission=company:list
+  POST /api/crm/companies -> permission=company:create
+  GET /api/crm/companies/dedup-candidates -> permission=company:dedup
+  POST /api/crm/companies/merge -> permission=company:merge
+  GET /api/crm/companies/{company_id} -> permission=company:read
+  PATCH /api/crm/companies/{company_id} -> permission=company:update
+  DELETE /api/crm/companies/{company_id} -> permission=company:delete
+  POST /api/crm/companies/{company_id}/restore -> permission=company:restore
+  POST /api/crm/companies/{company_id}/lifecycle -> permission=company:lifecycle
+  POST /api/crm/companies/{company_id}/health-score -> permission=company:health_score
+  GET /api/crm/companies/{company_id}/history -> permission=company:history
+routes missing a permission dependency: 0
+RESULT: PASS
+
+[exit code] 0

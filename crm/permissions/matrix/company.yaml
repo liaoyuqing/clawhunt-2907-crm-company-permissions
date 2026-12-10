@@ -1,0 +1,198 @@
+# Permission matrix: role x endpoint -> expected HTTP status.
+#
+# The matrix is the single source of truth for tests/test_company_matrix.py;
+# every role listed under `roles` must have an entry under each endpoint's
+# `expected` map, otherwise the matrix completeness test fails.
+#
+# `target` selects the record the case acts on:
+#   in_scope      - first company inside the actor's org and site scope
+#   self_owned    - first in-scope company owned by the actor (falls back to
+#                   in_scope when the actor owns none)
+#   deleted       - first soft-deleted company inside the actor's scope
+# Placeholders {target_id}, {other_id}, {deleted_id}, {actor_id} and
+# {actor_site} are substituted by the test harness.
+
+version: 1
+
+roles:
+  - org_admin
+  - ops_manager
+  - account_manager
+  - sales
+  - finance
+  - viewer
+  - service
+
+endpoints:
+  company_list:
+    description: 企业列表
+    method: GET
+    path: /api/crm/companies
+    target: in_scope
+    body: null
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 200
+      finance: 200
+      viewer: 200
+      service: 200
+
+  company_detail:
+    description: 企业详情
+    method: GET
+    path: /api/crm/companies/{target_id}
+    target: self_owned
+    body: null
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 200
+      finance: 200
+      viewer: 200
+      service: 200
+
+  company_create:
+    description: 新建企业
+    method: POST
+    path: /api/crm/companies
+    target: null
+    body:
+      name: 示例企业-矩阵新建（虚构）
+      owner_user_id: "{actor_id}"
+      site_id: "{actor_site}"
+    expected:
+      org_admin: 201
+      ops_manager: 201
+      account_manager: 201
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_update:
+    description: 修改企业
+    method: PATCH
+    path: /api/crm/companies/{target_id}
+    target: self_owned
+    body:
+      name: 示例企业-矩阵改名（虚构）
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_delete:
+    description: 删除企业（软删）
+    method: DELETE
+    path: /api/crm/companies/{target_id}
+    target: in_scope
+    body: null
+    expected:
+      org_admin: 204
+      ops_manager: 204
+      account_manager: 403
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_restore:
+    description: 恢复企业
+    method: POST
+    path: /api/crm/companies/{deleted_id}/restore
+    target: deleted
+    body: null
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 403
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_lifecycle:
+    description: 生命周期流转
+    method: POST
+    path: /api/crm/companies/{target_id}/lifecycle
+    target: self_owned
+    body:
+      stage: active
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_health_score:
+    description: 健康分回写
+    method: POST
+    path: /api/crm/companies/{target_id}/health-score
+    target: in_scope
+    body:
+      score: 77
+    expected:
+      org_admin: 403
+      ops_manager: 403
+      account_manager: 403
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 200
+
+  company_dedup:
+    description: 查重候选
+    method: GET
+    path: /api/crm/companies/dedup-candidates?name=示例企业
+    target: in_scope
+    body: null
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 200
+      finance: 200
+      viewer: 200
+      service: 200
+
+  company_merge:
+    description: 合并企业
+    method: POST
+    path: /api/crm/companies/merge
+    target: in_scope
+    body:
+      source_company_id: "{other_id}"
+      target_company_id: "{target_id}"
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 403
+      sales: 403
+      finance: 403
+      viewer: 403
+      service: 403
+
+  company_history:
+    description: 企业历史
+    method: GET
+    path: /api/crm/companies/{target_id}/history
+    target: self_owned
+    body: null
+    expected:
+      org_admin: 200
+      ops_manager: 200
+      account_manager: 200
+      sales: 200
+      finance: 200
+      viewer: 200
+      service: 200

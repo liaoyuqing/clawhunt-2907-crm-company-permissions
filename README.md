@@ -32,10 +32,10 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
-真实输出（本机 2026-12-10，Python 3.11.9，无网络依赖；耗时随机器不同，判定看 `144 passed` 与退出码 0）：
+真实输出（本机 2026-12-10，Python 3.11.9，无网络依赖；耗时随机器不同，判定看 `148 passed` 与退出码 0）：
 
 ```
-144 passed in 16.21s
+148 passed in 9.26s
 ```
 
 用例分布（`pytest --collect-only` 计数，逐条 id 见 `docs/evidence/pytest-collect.log`，运行结果见 `docs/evidence/pytest.log`）：
@@ -43,11 +43,11 @@ python -m pytest -q
 | 文件 | 条数 | 覆盖 |
 | --- | --- | --- |
 | `tests/test_company_matrix.py` | 81 | 77 条矩阵用例（7 角色 × 11 端点）+ 4 条矩阵完整性用例 |
-| `tests/test_scope_isolation.py` | 32 | 跨 org / 跨站点 404、列表与查重与历史范围、SQL 编译 |
+| `tests/test_scope_isolation.py` | 35 | 跨 org / 跨站点 404、列表与查重与历史范围、SQL 编译 |
 | `tests/test_account_manager_ownership.py` | 9 | AC4 所有权 403 / 200 |
-| `tests/test_company_lifecycle.py` | 13 | 健康分、软删/恢复、合并、新建落点、生命周期 |
+| `tests/test_company_lifecycle.py` | 14 | 健康分、软删/恢复、合并、新建落点、生命周期 |
 | `tests/test_route_guard.py` | 9 | AC3 守卫自检（含注入裸路由反向对照、CLI 两种退出码） |
-| 合计 | **144** | |
+| 合计 | **148** | |
 
 ## 3. 权限矩阵（由 `company.yaml` 渲染）
 
@@ -55,24 +55,24 @@ python -m pytest -q
 
 | 端点 | 方法 | 路径 | org_admin | ops_manager | account_manager | sales | finance | viewer | service |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 企业列表 | GET | `/api/crm/companies` | 200 | 200 | 200 | 200 | 200 | 200 | 403 |
-| 企业详情 | GET | `/api/crm/companies/{target_id}` | 200 | 200 | 200 | 200 | 200 | 200 | 403 |
+| 企业列表 | GET | `/api/crm/companies` | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
+| 企业详情 | GET | `/api/crm/companies/{target_id}` | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
 | 新建企业 | POST | `/api/crm/companies` | 201 | 201 | 201 | 403 | 403 | 403 | 403 |
 | 修改企业 | PATCH | `/api/crm/companies/{target_id}` | 200 | 200 | 200 | 403 | 403 | 403 | 403 |
 | 删除企业（软删） | DELETE | `/api/crm/companies/{target_id}` | 204 | 204 | 403 | 403 | 403 | 403 | 403 |
 | 恢复企业 | POST | `/api/crm/companies/{deleted_id}/restore` | 200 | 200 | 403 | 403 | 403 | 403 | 403 |
 | 生命周期流转 | POST | `/api/crm/companies/{target_id}/lifecycle` | 200 | 200 | 200 | 403 | 403 | 403 | 403 |
 | 健康分回写 | POST | `/api/crm/companies/{target_id}/health-score` | 403 | 403 | 403 | 403 | 403 | 403 | 200 |
-| 查重候选 | GET | `/api/crm/companies/dedup-candidates?name=示例企业` | 200 | 200 | 200 | 200 | 200 | 200 | 403 |
+| 查重候选 | GET | `/api/crm/companies/dedup-candidates?name=示例企业` | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
 | 合并企业 | POST | `/api/crm/companies/merge` | 200 | 200 | 403 | 403 | 403 | 403 | 403 |
-| 企业历史 | GET | `/api/crm/companies/{target_id}/history` | 200 | 200 | 200 | 200 | 200 | 200 | 403 |
+| 企业历史 | GET | `/api/crm/companies/{target_id}/history` | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
 
 矩阵合计 7 × 11 = **77** 条；`tests/test_company_matrix.py` 用 `ENDPOINTS` 逐条参数化，每条断言实际状态码等于 YAML 期望值（不只断言集合大小）：`test_matrix_covers_all_role_endpoint_combinations` 断言 7×11 全覆盖，`test_matrix_covers_every_company_route` 断言矩阵端点集合与 `app.routes` 中 `/api/crm/` 路由集合一一对应（新增端点不补矩阵会直接失败）。
 
 ## 4. 404 与 403 的判定顺序
 
 1. **认证**：缺失/未知 `X-Stub-User` → 401。
-2. **权限门**（`require("<permission>")`）→ 403：角色不具备该动作权限时直接拒绝，与具体记录无关，因此不泄露记录存在性。service 只被授予 `company:health_score`，其余端点一律 403（最小权限：健康分回写服务不应具备企业读取面）。
+2. **权限门**（`require("<permission>")`）→ 403：角色不具备该动作权限时直接拒绝，与具体记录无关，因此不泄露记录存在性。service 只被授予读权限与 `company:health_score` 回写权限，新建/修改/删除/恢复/合并/生命周期一律 403。
 3. **数据范围**（`apply_company_scope`）→ 404：跨 org、跨 site、不存在、已软删（恢复接口除外）统一返回 `{"detail": "company not found"}`，不区分原因。
 4. **所有权**（account_manager 修改/生命周期）→ 403：记录在本 org、本 site 可见，但 `owner_user_id` 不是自己。该判定放在范围 404 之后，因此他人企业的越权修改是 403、越场地企业的修改仍是 404。
 5. **落点校验**：新建时显式指定 site 越界 → 403；site 为空的管理员新建未指定 site → 422。
@@ -142,7 +142,7 @@ RESULT: FAIL
 | AC | 要求 | 测试函数 | 证据 |
 | --- | --- | --- | --- |
 | 1 | 每个角色 × 端点组合都有用例且全部通过 | `tests/test_company_matrix.py::test_matrix_case`（77 条，参数来自 `company.yaml`）、`test_matrix_covers_all_role_endpoint_combinations`、`test_matrix_covers_every_company_route` | `docs/evidence/pytest.log`、`docs/evidence/matrix.md` |
-| 2 | 越 org、越场地访问企业详情均返回 404 | `test_cross_org_detail_returns_404`（6 个有读权限角色逐条参数化）、`test_cross_site_detail_returns_404`（5 组演员×企业）、`test_foreign_org_admin_cannot_read_company`、`test_cross_site_is_404_where_org_admin_gets_200`、`test_list_returns_only_rows_in_scope`、`test_dedup_candidates_are_scoped`、`test_history_cross_org_returns_404` | `docs/evidence/pytest.log` |
+| 2 | 越 org、越场地访问企业详情均返回 404 | `test_cross_org_detail_returns_404`（7 个角色逐条参数化）、`test_cross_site_detail_returns_404`（6 组演员×企业）、`test_foreign_org_admin_cannot_read_company`、`test_cross_site_is_404_where_org_admin_gets_200`、`test_list_returns_only_rows_in_scope`、`test_dedup_candidates_are_scoped`、`test_history_cross_org_returns_404` | `docs/evidence/pytest.log` |
 | 3 | 临时注册未挂权限依赖的 `/api/crm/` 路由 → 守卫自检失败 | `tests/test_route_guard.py::test_guard_fails_when_unguarded_route_injected`；CLI 对照 `test_guard_cli_negative_control_exit_one` | `docs/evidence/pytest.log`、`docs/evidence/route-guard-negative-control.log` |
 | 4 | account_manager 改他人企业 403、改自己 200 | `test_account_manager_cannot_update_another_managers_company`、`test_account_manager_updates_own_company`、`test_reassignment_moves_the_edit_right`、`test_403_is_not_used_for_out_of_site_records` | `docs/evidence/pytest.log` |
 
@@ -164,7 +164,7 @@ crm/
     matrix/company.yaml   角色 × 端点 → 期望状态码（77 条）
   routers/companies.py    11 个企业端点（含历史、合并、恢复、生命周期、健康分）
   routers/iam.py          /api/iam/me（便于核对身份）
-tests/                    144 条用例
+tests/                    148 条用例
 scripts/render_matrix.py  YAML → README 矩阵表
 docs/evidence/            实测日志（pytest、守卫正向/反向、矩阵渲染）
 ```

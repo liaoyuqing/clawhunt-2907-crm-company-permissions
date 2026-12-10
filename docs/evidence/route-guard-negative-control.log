@@ -1,0 +1,20 @@
+$ python -m crm.permissions.guard --inject-probe
+probe injected: GET /api/crm/_unguarded_probe (no permission dependency)
+CRM routes inspected: 12
+  GET /api/crm/companies -> permission=company:list
+  POST /api/crm/companies -> permission=company:create
+  GET /api/crm/companies/dedup-candidates -> permission=company:dedup
+  POST /api/crm/companies/merge -> permission=company:merge
+  GET /api/crm/companies/{company_id} -> permission=company:read
+  PATCH /api/crm/companies/{company_id} -> permission=company:update
+  DELETE /api/crm/companies/{company_id} -> permission=company:delete
+  POST /api/crm/companies/{company_id}/restore -> permission=company:restore
+  POST /api/crm/companies/{company_id}/lifecycle -> permission=company:lifecycle
+  POST /api/crm/companies/{company_id}/health-score -> permission=company:health_score
+  GET /api/crm/companies/{company_id}/history -> permission=company:history
+  GET /api/crm/_unguarded_probe -> permission=MISSING
+routes missing a permission dependency: 1
+  - GET /api/crm/_unguarded_probe
+RESULT: FAIL
+
+[exit code] 1
