@@ -1,7 +1,10 @@
-$ python -m pytest -q -p no:cacheprovider
+# Default run - in-memory SQLite, one isolated database per test (no external service)
+# date: 2026-12-12
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q   # ignore unrelated globally installed pytest plugins
+
 ........................................................................ [ 48%]
 ........................................................................ [ 97%]
 ....                                                                     [100%]
-148 passed in 8.09s
+148 passed in 7.39s
 
 [exit code] 0

@@ -9,7 +9,7 @@
 ## 1. 环境与安装
 
 - Python 3.11+（本机实测 3.11.9）
-- 依赖（`requirements.txt`）：fastapi 0.165.2 / SQLAlchemy 2.1.10 / pydantic 2.14.4 / PyYAML 6.0.4 / pytest 8.4.2 / httpx 0.29.0 / uvicorn 0.55.0
+- 依赖（`requirements.txt`）：fastapi 0.115.6 / SQLAlchemy 2.0.36 / pydantic 2.10.4 / PyYAML 6.0.4 / pytest 8.3.4 / httpx 0.28.1 / uvicorn 0.32.1 / psycopg[binary] 3.2.3（PostgreSQL 驱动，锁定版本）
 
 ```bash
 python -m venv .venv
@@ -17,25 +17,35 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-数据库：测试默认使用内存 SQLite（无需外部服务）；生产按统一技术约定指向 PostgreSQL 16，配置只从环境变量读取：
+数据库：测试默认使用内存 SQLite（无需外部服务），也可整套指向 PostgreSQL 16（见 2.2）；生产按统一技术约定指向 PostgreSQL 16，配置只从环境变量读取：
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `CRM_DATABASE_URL` | `sqlite+pysqlite:///:memory:` | 生产填 `postgresql+psycopg://<user>:<pwd>@<host>:5432/<db>` |
 | `CRM_SEED_DEMO` | `0` | 置 `1` 时 `uvicorn crm.main:app` 启动即写入虚构演示数据 |
+| `CLAWHUNT_TEST_DATABASE_URL` | 空 | 仅测试用；设置后 148 条用例整套跑在该库（如 PostgreSQL 16），未设置时用内存 SQLite（见 2.2） |
 
 启动（可选）：`CRM_SEED_DEMO=1 uvicorn crm.main:app --port 8080`，接口前缀 `/api/crm/companies`；身份用请求头 `X-Stub-User: u-view`（IAM 桩，见第 9 节）。
 
 ## 2. 运行测试
 
+同一批 148 条用例有两种跑法，断言完全一致；默认无需任何外部服务：
+
+| 模式 | 命令 | 结果 |
+| --- | --- | --- |
+| 默认：每条用例一个独立内存 SQLite | `python -m pytest -q` | `148 passed`，见 `docs/evidence/pytest.log` |
+| 整套指向 PostgreSQL 16（订单目标库） | 设置 `CLAWHUNT_TEST_DATABASE_URL` 后 `python -m pytest -q` | `148 passed`，见 `docs/evidence/pg16-pytest.log`（步骤见 2.2） |
+
+### 2.1 默认：内存 SQLite
+
 ```bash
 python -m pytest -q
 ```
 
-真实输出（本机 2026-12-10，Python 3.11.9，无网络依赖；耗时随机器不同，判定看 `148 passed` 与退出码 0）：
+真实输出（本机 2026-12-12，Python 3.11.9，无网络依赖；耗时随机器不同，判定看 `148 passed` 与退出码 0）：
 
 ```
-148 passed in 8.09s
+148 passed in 7.39s
 ```
 
 用例分布（`pytest --collect-only` 计数，逐条 id 见 `docs/evidence/pytest-collect.log`，运行结果见 `docs/evidence/pytest.log`）：
@@ -48,6 +58,46 @@ python -m pytest -q
 | `tests/test_company_lifecycle.py` | 14 | 健康分、软删/恢复、合并、新建落点、生命周期 |
 | `tests/test_route_guard.py` | 9 | AC3 守卫自检（含注入裸路由反向对照、CLI 两种退出码） |
 | 合计 | **148** | |
+
+### 2.2 在 PostgreSQL 16 上运行（订单约定的目标库）
+
+整套 148 条用例（含 77 格权限矩阵）可以不改一行断言，直接跑在 PostgreSQL 16 上；`tests/conftest.py` 通过环境变量选择数据库，两种模式跑的是同一批用例。
+
+1. 准备一个专用测试库（示例库名 `clawhunt_2907`）。连接串按 URL 规则编码特殊字符，例如口令中的 `#` 写成 `%23`。
+2. 安装依赖（`requirements.txt` 已含锁定版本的 PostgreSQL 驱动 `psycopg[binary]==3.2.3`）：
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+3. 设置测试库环境变量（`CLAWHUNT_TEST_DATABASE_URL` 优先，`TEST_DATABASE_URL` 次之；都不设置时保持内存 SQLite）：
+
+   ```bash
+   # Windows PowerShell
+   $env:CLAWHUNT_TEST_DATABASE_URL = "postgresql+psycopg://<user>:<password>@<pg-host>:5432/<database>"
+   # Linux/macOS
+   export CLAWHUNT_TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@<pg-host>:5432/<database>"
+   ```
+
+4. 运行整套用例（`-v` 输出逐条 PASSED，`-q` 亦可；判定看 `148 passed` 与退出码 0）：
+
+   ```bash
+   python -m pytest -v
+   ```
+
+   实测输出（本机 2026-12-12，Python 3.11.9 / psycopg 3.2.3 / PostgreSQL 16.16；完整逐条日志见 `docs/evidence/pg16-pytest.log`）：
+
+   ```
+   148 passed in 85.90s (0:01:25)
+   ```
+
+建表与隔离方式：本单不含 Alembic 迁移，测试进程在会话开始时用 `Base.metadata.create_all` 在指定库建一次表（只补建缺失的表，不 drop）；每条用例执行前 `TRUNCATE crm_company, crm_company_history` 并重新写入固定种子，所以同一个库可以反复跑，也不会 drop 共享表。默认 SQLite 模式的行为保持不变：每条用例仍是一个独立内存库、单独 seed。
+
+PostgreSQL 上的真实语义核验（日志见 `docs/evidence/pg16-runtime-check.txt`）：
+
+- `crm_company.id` 为原生 `uuid` 主键（`information_schema` 实测 `data_type=uuid`），不是 SQLite 上模拟的 CHAR(32)；
+- `Company.name.ilike()` 在 PostgreSQL 方言下编译为 `crm_company.name ILIKE ...`（真实 ILIKE，不是 SQLite 的 LIKE）；
+- HTTP 端到端：以 account_manager 新建 `Acme Fictional Ltd` 后，`GET /api/crm/companies/dedup-candidates?name=acme` 返回该企业，大小写不敏感由服务端完成。
 
 ## 3. 权限矩阵（由 `company.yaml` 渲染）
 
@@ -146,6 +196,8 @@ RESULT: FAIL
 | 3 | 临时注册未挂权限依赖的 `/api/crm/` 路由 → 守卫自检失败 | `tests/test_route_guard.py::test_guard_fails_when_unguarded_route_injected`；CLI 对照 `test_guard_cli_negative_control_exit_one` | `docs/evidence/pytest.log`、`docs/evidence/route-guard-negative-control.log` |
 | 4 | account_manager 改他人企业 403、改自己 200 | `test_account_manager_cannot_update_another_managers_company`、`test_account_manager_updates_own_company`、`test_reassignment_moves_the_edit_right`、`test_403_is_not_used_for_out_of_site_records` | `docs/evidence/pytest.log` |
 
+两次运行的用例集完全相同：内存 SQLite 与 PostgreSQL 16 各 `148 passed`（`docs/evidence/pytest.log`、`docs/evidence/pg16-pytest.log`），PG 上另做了 uuid 主键与 ILIKE 端到端核验（`docs/evidence/pg16-runtime-check.txt`）。
+
 ## 8. 目录结构
 
 ```
@@ -166,15 +218,20 @@ crm/
   routers/iam.py          /api/iam/me（便于核对身份）
 tests/                    148 条用例
 scripts/render_matrix.py  YAML → README 矩阵表
-docs/evidence/            实测日志（pytest、守卫正向/反向、矩阵渲染）
+scripts/pg16_runtime_check.py  PG 16 运行时核验（uuid 主键、ILIKE、查重端到端）
+docs/evidence/            实测日志（SQLite 与 PostgreSQL 16 的 pytest、PG 运行时核验、守卫正向/反向、矩阵渲染、环境）
 ```
 
 ## 9. 对接点与已知边界
 
 - **身份**：`crm/iam/stub.py` 的 `get_current_user` 是 S2-IAM 落地前的桩，从 `X-Stub-User` 头解析出 `UserPrincipal(id, org_id, role, site_ids)`；生产替换为 IAM 令牌校验后返回同一结构即可，`require()` 与 `apply_company_scope()` 不改动。
-- **数据库**：生产 PostgreSQL 16（SQLAlchemy 2 + psycopg），通过 `CRM_DATABASE_URL` 注入；本单不含 Alembic 迁移脚本，测试用 `Base.metadata.create_all` 建表。
+- **数据库**：生产 PostgreSQL 16（SQLAlchemy 2 + psycopg 3.2.3），通过 `CRM_DATABASE_URL` 注入；测试整套可指向 PG 16（见 2.2），迁移与建表见 9.1。
 - **审计**：所有写操作写 `crm_company_history`，`org_id/site_id` 冗余在同一行，历史接口同样套用范围过滤，不存在借历史接口绕过范围的路径。
 - **已知边界**：不含字段级权限、不含跨 org 数据共享、不含 SSO；生命周期仅校验枚举值，不实现状态机规则（不在本单范围）。
+
+### 9.1 与 S2-CRM 核心工单的对接：数据库迁移与建表
+
+**本单不含 Alembic 迁移、测试用 `Base.metadata.create_all` 建表。** 集成时请按 S2-CRM 核心工单的 Alembic 迁移建表；本单模型 `crm/models.py`（`Company` / `CompanyHistory`，字段 `id`(UUID)、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`）与核心迁移保持一致，`crm/permissions/scope.py`、`company.yaml` 与 148 条用例不依赖迁移文件本身，核心迁移落库后可直接复用。测试进程的 `create_all` 只补建缺失表、从不 drop，不会改动共享库结构。
 
 ## 10. 虚构数据声明
 

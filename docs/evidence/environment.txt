@@ -1,8 +1,18 @@
+# Test environment (2026-12-12)
 Python 3.11.9 (win32)
-fastapi 0.165.2
-SQLAlchemy 2.1.10
-pydantic 2.14.4
+fastapi 0.115.6
+SQLAlchemy 2.0.36
+pydantic 2.10.4
 PyYAML 6.0.4
-pytest 8.4.2
-httpx 0.29.0
-uvicorn 0.55.0
+pytest 8.3.4
+httpx 0.28.1
+uvicorn 0.32.1
+psycopg 3.2.3
+psycopg-binary 3.2.3
+
+# PostgreSQL target used for the full-suite run (docs/evidence/pg16-pytest.log)
+server: PostgreSQL 16.16 on x86_64-pc-linux-gnu
+dialect: postgresql+psycopg
+database: clawhunt_2907
+host: <pg-host> (port 5433)
+schema bootstrap: Base.metadata.create_all (no Alembic migrations in this ticket)

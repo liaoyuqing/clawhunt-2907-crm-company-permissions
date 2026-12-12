@@ -1,0 +1,18 @@
+# PostgreSQL 16 runtime checks for the two SQLite/PostgreSQL semantic gaps
+# date: 2026-12-12 (run against the same database as docs/evidence/pg16-pytest.log)
+$ CLAWHUNT_TEST_DATABASE_URL='postgresql+psycopg://<user>:<password>@<pg-host>:5433/clawhunt_2907' python scripts/pg16_runtime_check.py
+
+driver: psycopg 3.2.3
+target: database configured through CLAWHUNT_TEST_DATABASE_URL (credentials not printed)
+server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+database: clawhunt_2907 (datcollate=C)
+crm_company.id column: data_type=uuid udt_name=uuid
+crm_company primary key: PRIMARY KEY
+server ILIKE probe (ASCII case): True
+compiled dedup predicate: crm_company.name ILIKE %(name_1)s (pattern: %acme%)
+POST /api/crm/companies -> 201
+GET dedup-candidates?name=acme -> 200, matches=['Acme Fictional Ltd']
+cleanup: probe company row removed
+RESULT: PASS
+
+[exit code] 0

@@ -1,8 +1,10 @@
 """Engine and session wiring.
 
-The test suite uses an in-memory SQLite database so it runs with no external
-service. Production deployments point CRM_DATABASE_URL at PostgreSQL 16
-(postgresql+psycopg://...); the schema and the scope predicates are portable.
+The test suite defaults to an in-memory SQLite database so it runs with no
+external service; setting CLAWHUNT_TEST_DATABASE_URL (or TEST_DATABASE_URL)
+runs the same cases against PostgreSQL 16 instead. Production deployments point
+CRM_DATABASE_URL at PostgreSQL 16 (postgresql+psycopg://...); the schema and the
+scope predicates are portable.
 """
 
 from __future__ import annotations
